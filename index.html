@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Electric Parts Diagnostic — Schematic &amp; Board Analyzer</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">⚡ Electric Parts Diagnostic</div>
+  <nav>
+    <button class="tab-btn active" data-tab="board">Board Viewer</button>
+    <button class="tab-btn" data-tab="pdf">Schematic PDF</button>
+    <button class="tab-btn" data-tab="diag">Diagnostics</button>
+    <button class="tab-btn" data-tab="ref">Reference</button>
+  </nav>
+  <div class="header-actions">
+    <label class="file-btn">
+      Open File
+      <input type="file" id="file-input" accept=".pdf,.brd,.kicad_pcb,.bdv,.bvr,.fz,.xml" multiple hidden>
+    </label>
+    <button id="demo-btn" class="ghost-btn">Load Demo Board</button>
+  </div>
+</header>
+
+<div id="drop-overlay">Drop schematic / board file here<br><small>.pdf · .brd (Eagle / boardview) · .kicad_pcb</small></div>
+
+<!-- ============ BOARD VIEWER TAB ============ -->
+<main id="tab-board" class="tab active">
+  <div class="board-layout">
+    <div class="board-canvas-wrap">
+      <div class="board-toolbar">
+        <input type="search" id="board-search" placeholder="Search part or net (e.g. U1, VCORE)…" autocomplete="off">
+        <div id="board-search-results" class="search-dropdown"></div>
+        <div class="toolbar-right">
+          <select id="side-select" title="Board side">
+            <option value="both">Both sides</option>
+            <option value="top">Top side</option>
+            <option value="bottom">Bottom side</option>
+          </select>
+          <button id="fit-btn" class="ghost-btn" title="Fit board to view">Fit</button>
+        </div>
+      </div>
+      <canvas id="board-canvas"></canvas>
+      <div id="board-empty" class="empty-state">
+        <h2>No board loaded</h2>
+        <p>Open an Eagle <b>.brd</b>, KiCad <b>.kicad_pcb</b>, or boardview <b>.brd/.bdv</b> file,<br>
+        or click <b>Load Demo Board</b> to explore a sample phone logic board.</p>
+        <p class="hint">Files are parsed entirely in your browser — nothing is uploaded.</p>
+      </div>
+      <div id="board-status" class="board-status"></div>
+    </div>
+    <aside id="board-sidebar" class="sidebar">
+      <div class="sidebar-placeholder">Click a part or pin on the board to see its connections and expected readings.</div>
+    </aside>
+  </div>
+</main>
+
+<!-- ============ PDF TAB ============ -->
+<main id="tab-pdf" class="tab">
+  <div class="board-layout">
+    <div class="board-canvas-wrap">
+      <div class="board-toolbar">
+        <input type="search" id="pdf-search" placeholder="Search text in schematic (e.g. Q7, PP3V3_S5)…" autocomplete="off">
+        <button id="pdf-search-btn" class="ghost-btn">Search</button>
+        <div class="toolbar-right">
+          <button id="pdf-prev" class="ghost-btn">◀</button>
+          <span id="pdf-page-label">– / –</span>
+          <button id="pdf-next" class="ghost-btn">▶</button>
+          <button id="pdf-zoom-out" class="ghost-btn">−</button>
+          <button id="pdf-zoom-in" class="ghost-btn">+</button>
+        </div>
+      </div>
+      <div id="pdf-scroll" class="pdf-scroll">
+        <div id="pdf-page-holder" class="pdf-page-holder">
+          <canvas id="pdf-canvas"></canvas>
+          <div id="pdf-highlights"></div>
+        </div>
+      </div>
+      <div id="pdf-empty" class="empty-state">
+        <h2>No PDF loaded</h2>
+        <p>Open a schematic PDF to view it and search for reference designators or net names.</p>
+      </div>
+    </div>
+    <aside id="pdf-sidebar" class="sidebar">
+      <div class="sidebar-placeholder">Search results will appear here. Search for a part (Q1, U5) or a rail (PP1V8, VCORE) to find every page that mentions it.</div>
+    </aside>
+  </div>
+</main>
+
+<!-- ============ DIAGNOSTICS TAB ============ -->
+<main id="tab-diag" class="tab">
+  <div class="diag-layout">
+    <aside class="diag-list" id="diag-list"></aside>
+    <section class="diag-panel" id="diag-panel">
+      <div class="sidebar-placeholder">Choose a diagnostic flow on the left. Each flow walks you step-by-step through measurements and tells you what the readings mean.</div>
+    </section>
+  </div>
+</main>
+
+<!-- ============ REFERENCE TAB ============ -->
+<main id="tab-ref" class="tab">
+  <div class="ref-layout" id="ref-content"></div>
+</main>
+
+<footer>
+  Runs 100% in your browser · Eagle BRD · KiCad PCB · Boardview · PDF ·
+  <a href="https://github.com/GeniusSniper/electric_parts_diagnostic" target="_blank" rel="noopener">Source on GitHub</a>
+</footer>
+
+<script src="js/parts-db.js"></script>
+<script src="js/parsers.js"></script>
+<script src="js/demo-board.js"></script>
+<script src="js/board-viewer.js"></script>
+<script src="js/pdf-viewer.js"></script>
+<script src="js/diagnostics.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
