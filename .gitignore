@@ -1,0 +1,4 @@
+# raw vendor CAD dumps are too large for the repo — the usable
+# examples live in examples/
+Dell Alienware Area-51M LA-G881P BoardView File/
+_test_*

@@ -6,7 +6,7 @@
 <title>Electric Parts Diagnostic — Schematic &amp; Board Analyzer</title>
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="js/vendor/pdf.min.js"></script>
 </head>
 <body>
 <header>
@@ -20,13 +20,27 @@
   <div class="header-actions">
     <label class="file-btn">
       Open File
-      <input type="file" id="file-input" accept=".pdf,.brd,.kicad_pcb,.bdv,.bvr,.fz,.xml" multiple hidden>
+      <input type="file" id="file-input" accept=".pdf,.brd,.kicad_pcb,.cad,.bdv,.bvr,.fz,.xml" multiple hidden>
     </label>
-    <button id="demo-btn" class="ghost-btn">Load Demo Board</button>
+    <div class="demo-menu-wrap">
+      <button id="demo-menu-btn" class="ghost-btn">Demos ▾</button>
+      <div id="demo-menu" class="demo-menu">
+        <button data-demo="synthetic">⚡ Demo phone board (small, loads instantly)</button>
+        <button data-demo="examples/alienware-area51m-la-g881p.cad">🗺 Alienware Area-51M board — LA-G881P (2742 parts)</button>
+        <button data-demo="examples/alienware-area51m-schematic.pdf">📄 Alienware schematic — 99 pages, searchable</button>
+        <button data-demo="examples/alienware-area51m-top.pdf">🔍 Component placement — TOP</button>
+        <button data-demo="examples/alienware-area51m-bottom.pdf">🔍 Component placement — BOTTOM</button>
+      </div>
+    </div>
   </div>
 </header>
 
-<div id="drop-overlay">Drop schematic / board file here<br><small>.pdf · .brd (Eagle / boardview) · .kicad_pcb</small></div>
+<div id="drop-overlay">Drop schematic / board file here<br><small>.pdf · .brd (Eagle / boardview) · .kicad_pcb · .cad</small></div>
+
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div id="loading-text">Loading…</div>
+</div>
 
 <!-- ============ BOARD VIEWER TAB ============ -->
 <main id="tab-board" class="tab active">
@@ -67,9 +81,11 @@
         <input type="search" id="pdf-search" placeholder="Search text in schematic (e.g. Q7, PP3V3_S5)…" autocomplete="off">
         <button id="pdf-search-btn" class="ghost-btn">Search</button>
         <div class="toolbar-right">
-          <button id="pdf-prev" class="ghost-btn">◀</button>
+          <button id="pdf-page-prev" class="ghost-btn" title="Previous page">⏮</button>
+          <button id="pdf-prev" class="ghost-btn" title="Previous match (or page)">◀</button>
           <span id="pdf-page-label">– / –</span>
-          <button id="pdf-next" class="ghost-btn">▶</button>
+          <button id="pdf-next" class="ghost-btn" title="Next match (or page)">▶</button>
+          <button id="pdf-page-next" class="ghost-btn" title="Next page">⏭</button>
           <button id="pdf-zoom-out" class="ghost-btn">−</button>
           <button id="pdf-zoom-in" class="ghost-btn">+</button>
         </div>

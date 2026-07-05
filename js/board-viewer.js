@@ -214,6 +214,14 @@ const BoardViewer = (() => {
       </div>
       <div class="sb-value">${esc(part.value || "")} ${part.package ? `<span class="badge">${esc(part.package)}</span>` : ""}</div>`;
 
+    const role = PartsDB.describeRole(part);
+    if (role || (type && type.does)) {
+      html += `<div class="sb-section"><h3>What it does &amp; why it's needed</h3><div class="sb-card sb-role">`;
+      if (role) html += `<div class="sb-role-title">${esc(role.role)}</div><div>${esc(role.why)}</div>`;
+      if (type && type.does) html += `<div class="sb-role-generic">${esc(type.does)}</div>`;
+      html += `</div></div>`;
+    }
+
     if (type) {
       html += `<div class="sb-section"><h3>How to test</h3>
         <div class="sb-card"><b>Method:</b> ${esc(type.test)}<br>
@@ -286,7 +294,10 @@ const BoardViewer = (() => {
   function zoomTo(part) {
     const bb = partBox(part);
     const cx = (bb.minX + bb.maxX) / 2, cy = (bb.minY + bb.maxY) / 2;
-    view.scale = Math.max(view.scale, 18);
+    // zoom (unit-agnostic) until the part spans ~15% of the view
+    const size = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY, 1e-6);
+    const desired = Math.min(canvas.width, canvas.height) * 0.15 / size;
+    if (desired > view.scale) view.scale = desired;
     view.x = cx - canvas.width / view.scale / 2;
     view.y = cy - canvas.height / view.scale / 2;
     draw();
@@ -377,5 +388,14 @@ const BoardViewer = (() => {
   searchInput.addEventListener("input", () => runSearch(searchInput.value.trim()));
   searchInput.addEventListener("blur", () => setTimeout(() => dropdown.classList.remove("open"), 150));
 
-  return { load, fit, hasBoard: () => !!board };
+  function selectByRef(ref) {
+    if (!board) return false;
+    const p = board.parts.find(x => x.ref.toUpperCase() === String(ref).toUpperCase());
+    if (!p) return false;
+    selectPart(p, null);
+    zoomTo(p);
+    return true;
+  }
+
+  return { load, fit, selectByRef, hasBoard: () => !!board };
 })();

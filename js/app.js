@@ -15,25 +15,76 @@
   }
   tabs.forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
+  /* ---------------- loading overlay ---------------- */
+  const loadingEl = document.getElementById("loading-overlay");
+  const loadingText = document.getElementById("loading-text");
+  function showLoading(msg) {
+    loadingText.textContent = msg;
+    loadingEl.classList.add("active");
+  }
+  function hideLoading() { loadingEl.classList.remove("active"); }
+  // let the browser paint the overlay before a long synchronous parse
+  const paintFrame = () => new Promise(r => setTimeout(r, 40));
+  const mb = n => (n / 1048576).toFixed(1);
+
+  // fetch with download-progress reporting on the overlay
+  async function fetchBuffer(url, label) {
+    showLoading(`Downloading ${label}…`);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    if (!r.body) return await r.arrayBuffer();
+    const total = +r.headers.get("Content-Length") || 0;
+    const reader = r.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      showLoading(`Downloading ${label} — ${mb(got)}${total ? " / " + mb(total) : ""} MB`);
+    }
+    const buf = new Uint8Array(got);
+    let o = 0;
+    for (const c of chunks) { buf.set(c, o); o += c.length; }
+    return buf.buffer;
+  }
+
   /* ---------------- file loading ---------------- */
   async function handleBuffer(name, buf) {
-    if (/\.pdf$/i.test(name) || new Uint8Array(buf.slice(0, 4)).join(",") === "37,80,68,70") {
-      showTab("pdf");
-      try { await PdfViewer.load(buf, name); }
-      catch (e) { alert("Could not open PDF: " + e.message); }
-    } else {
-      try {
-        const board = Parsers.parse(name, buf);
-        showTab("board");
-        BoardViewer.load(board);
-      } catch (e) {
-        alert(e.message);
+    showLoading(`Opening ${name} (${mb(buf.byteLength)} MB)…`);
+    await paintFrame();
+    try {
+      if (/\.pdf$/i.test(name) || new Uint8Array(buf.slice(0, 4)).join(",") === "37,80,68,70") {
+        showTab("pdf");
+        try { await PdfViewer.load(buf, name); }
+        catch (e) { alert("Could not open PDF: " + e.message); }
+      } else {
+        try {
+          const board = Parsers.parse(name, buf);
+          showTab("board");
+          BoardViewer.load(board);
+        } catch (e) {
+          alert(e.message);
+        }
       }
+    } finally {
+      hideLoading();
     }
   }
 
   async function handleFiles(files) {
-    for (const file of files) await handleBuffer(file.name, await file.arrayBuffer());
+    for (const file of files) {
+      showLoading(`Reading ${file.name}…`);
+      await paintFrame();
+      try {
+        const buf = await file.arrayBuffer();
+        await handleBuffer(file.name, buf);
+      } catch (e) {
+        hideLoading();
+        alert("Could not read " + file.name + ": " + e.message);
+      }
+    }
   }
 
   document.getElementById("file-input").addEventListener("change", e => {
@@ -41,10 +92,35 @@
     e.target.value = "";
   });
 
-  document.getElementById("demo-btn").addEventListener("click", () => {
-    showTab("board");
-    BoardViewer.load(DemoBoard.build());
+  /* ---------------- demo menu (Alienware Area-51M LA-G881P) ---------------- */
+  async function loadExample(url) {
+    if (url === "synthetic") {
+      showTab("board");
+      BoardViewer.load(DemoBoard.build());
+      return;
+    }
+    const name = decodeURIComponent(url.split("/").pop());
+    try {
+      const buf = await fetchBuffer(url, name);
+      await handleBuffer(name, buf);
+    } catch (e) {
+      hideLoading();
+      alert("Could not load the demo file (" + e.message + "). Demo files need the site to be served over HTTP — they work on the deployed GitHub Pages site.");
+    }
+  }
+
+  const demoMenu = document.getElementById("demo-menu");
+  const demoMenuBtn = document.getElementById("demo-menu-btn");
+  demoMenuBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    demoMenu.classList.toggle("open");
   });
+  window.addEventListener("click", () => demoMenu.classList.remove("open"));
+  demoMenu.querySelectorAll("button").forEach(b =>
+    b.addEventListener("click", () => {
+      demoMenu.classList.remove("open");
+      loadExample(b.dataset.demo);
+    }));
 
   /* ---------------- drag & drop ---------------- */
   const overlay = document.getElementById("drop-overlay");
@@ -73,8 +149,8 @@
     `<tr><td>${esc(r.name)}</td><td>${esc(r.v)}</td><td>${esc(r.diode)}</td><td>${esc(r.note)}</td></tr>`).join("");
 
   const partRows = PartsDB.REFDES_TYPES.map(t =>
-    `<tr><td>${esc(String(t.rx).replace(/^\/\^?\(?/, "").replace(/\)?\\d\/i$/, "").replace(/\|/g, ", "))}</td>
-      <td>${esc(t.kind)}</td><td>${esc(t.test)}</td><td>${esc(t.good)}</td><td>${esc(t.fail)}</td></tr>`
+    `<tr><td>${esc(t.label || "")}</td>
+      <td>${esc(t.kind)}</td><td>${esc(t.does || "")}</td><td>${esc(t.test)}</td><td>${esc(t.good)}</td><td>${esc(t.fail)}</td></tr>`
   ).join("");
 
   ref.innerHTML = `
@@ -95,7 +171,7 @@
     <h2>Component testing by reference designator</h2>
     <p class="ref-intro">The letter prefix on a part (R12, Q3, U7…) tells you what it is and how to test it.</p>
     <div class="ref-table-wrap"><table class="ref-table">
-      <tr><th>Prefix</th><th>Component</th><th>How to test</th><th>Good reading</th><th>Typical failure</th></tr>
+      <tr><th>Prefix</th><th>Component</th><th>What it does</th><th>How to test</th><th>Good reading</th><th>Typical failure</th></tr>
       ${partRows}
     </table></div>
 
@@ -108,13 +184,31 @@
 
   /* boot: ?load=<url> fetches a board/PDF directly; otherwise show the
      demo board so the page isn't empty on first visit */
-  const loadSrc = new URLSearchParams(location.search).get("load");
+  const params = new URLSearchParams(location.search);
+  const loadSrc = params.get("load");
   if (loadSrc) {
-    fetch(loadSrc)
-      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
-      .then(buf => handleBuffer(decodeURIComponent(loadSrc.split("/").pop().split("?")[0]), buf))
-      .catch(e => alert("Could not fetch " + loadSrc + ": " + e.message));
+    const srcName = decodeURIComponent(loadSrc.split("/").pop().split("?")[0]);
+    fetchBuffer(loadSrc, srcName)
+      .then(async buf => {
+        await handleBuffer(srcName, buf);
+        const q = params.get("q");
+        if (q && PdfViewer.hasPdf()) {
+          document.getElementById("pdf-search").value = q;
+          PdfViewer.search(q);
+        } else if (q) {
+          if (!BoardViewer.selectByRef(q)) {
+            document.getElementById("board-search").value = q;
+            document.getElementById("board-search").dispatchEvent(new Event("input"));
+          }
+        }
+      })
+      .catch(e => {
+        hideLoading();
+        alert("Could not fetch " + loadSrc + ": " + e.message);
+      });
   } else if (window.innerWidth > 700) {
+    // default demo: the small built-in phone board (loads instantly, works
+    // offline); the real Alienware files stay available in the Demo menu
     BoardViewer.load(DemoBoard.build());
   }
 })();

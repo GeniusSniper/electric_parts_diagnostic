@@ -25,19 +25,29 @@ Everything runs 100% client-side — your files are parsed in the browser and ne
   - Phone won't turn on · Phone not charging · Display dark / backlight out
   - USB port not working
 - **Reference** — tables of power-rail specs and component testing methods.
-- **Demo board** — a built-in sample phone logic board so you can explore with no files.
+- **Built-in demos** — a small demo phone board loads instantly on startup, and a real
+  Dell Alienware Area-51M (LA-G881P) motherboard boardview + its 99-page schematic are one
+  click away in the Demos menu, so the site is fully explorable with no files of your own.
 
 ## Supported file formats
 
 | Format | Extension | Notes |
 |---|---|---|
 | Eagle board | `.brd` (XML) | parts, pads, nets, outline |
-| KiCad PCB | `.kicad_pcb` | footprints, pads, nets, edge cuts |
+| KiCad PCB | `.kicad_pcb` | footprints, pads, nets, edge cuts (KiCad ≤9 and 10 output) |
+| GENCAD 1.4 | `.cad` | full parts/pins/nets — the format many repair boardviews ship in |
 | Boardview (repair) | `.brd`, `.bdv` | ASCII `BRDOUT/NETS/PARTS/PINS` format, incl. the obfuscated binary variant |
-| Schematic PDF | `.pdf` | rendered with PDF.js; text search needs vector (non-scanned) PDFs |
+| Schematic PDF | `.pdf` | rendered with PDF.js (vendored); wheel-zoom at cursor, drag-pan, cross-page search with match navigation |
 
-Binary CAD formats (Allegro/OrCAD `.brd`, Gerbers) are proprietary/unsupported — export
-to one of the formats above (OpenBoardView-compatible files work).
+**Cadence Allegro binary `.brd`** files (common for leaked laptop boards) are detected and
+reported with a conversion path: KiCad 10+ imports them (`kicad-cli pcb import --format auto`),
+then load the resulting `.kicad_pcb` here.
+
+A small demo phone board loads on startup so the page is instantly interactive. The
+**Demos menu** additionally offers a real board: the **Dell Alienware Area-51M (LA-G881P)**
+motherboard boardview (2,742 parts, 2,047 nets), its 99-page searchable schematic, and
+TOP/BOTTOM component-placement PDFs (all in `examples/`).
+URL parameters work too: `?load=<file-url>&q=<search>`.
 
 ## Run locally
 

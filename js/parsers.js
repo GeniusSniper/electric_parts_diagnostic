@@ -198,6 +198,91 @@ const Parsers = (() => {
     return { format: "KiCad PCB", name, outline, parts };
   }
 
+  /* ================= GENCAD 1.4 (.cad) ================= */
+
+  function parseGencad(text, name) {
+    if (!/\$HEADER/.test(text.slice(0, 500)) && !/GENCAD/i.test(text.slice(0, 500))) return null;
+    const lines = text.split(/\r?\n/);
+
+    const outline = [];
+    const shapes = {};          // shapeName -> [{name, x, y}]
+    const comps = {};           // ref -> {shape, x, y, rot, side, device, mirror}
+    const netOf = {};           // "ref|pin" -> net
+
+    let section = null, curShape = null, curComp = null, curSignal = null;
+
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      if (line[0] === "$") {
+        section = line.startsWith("$END") ? null : line.slice(1).split(/\s+/)[0];
+        curShape = curComp = curSignal = null;
+        continue;
+      }
+      const f = line.split(/\s+/);
+
+      switch (section) {
+        case "BOARD":
+          if (f[0] === "LINE" && f.length >= 5)
+            outline.push({ x1: +f[1], y1: +f[2], x2: +f[3], y2: +f[4] });
+          break;
+
+        case "SHAPES":
+          if (f[0] === "SHAPE") { curShape = f[1]; shapes[curShape] = []; }
+          else if (f[0] === "PIN" && curShape && f.length >= 5)
+            shapes[curShape].push({ name: f[1], x: +f[3], y: +f[4] });
+          break;
+
+        case "COMPONENTS":
+          if (f[0] === "COMPONENT") { curComp = f[1]; comps[curComp] = { x: 0, y: 0, rot: 0, side: "top", shape: null, device: "" }; }
+          else if (curComp) {
+            const c = comps[curComp];
+            if (f[0] === "PLACE") { c.x = +f[1]; c.y = +f[2]; }
+            else if (f[0] === "LAYER") c.side = /BOTTOM/i.test(f[1]) ? "bottom" : "top";
+            else if (f[0] === "ROTATION") c.rot = +f[1] || 0;
+            else if (f[0] === "SHAPE") { c.shape = f[1]; c.mirror = /MIRROR|FLIP/i.test(line); }
+            else if (f[0] === "DEVICE") c.device = f.slice(1).join(" ").replace(/"/g, "");
+          }
+          break;
+
+        case "SIGNALS":
+          if (f[0] === "SIGNAL") curSignal = f[1] ? f[1].replace(/"/g, "") : null;
+          else if (f[0] === "NODE" && curSignal && f.length >= 3)
+            netOf[f[1] + "|" + f[2]] = curSignal;
+          break;
+      }
+    }
+
+    const refs = Object.keys(comps);
+    if (!refs.length) return null;
+
+    const parts = refs.map(ref => {
+      const c = comps[ref];
+      const a = (c.rot * Math.PI) / 180;
+      const flip = c.side === "bottom" || c.mirror;
+      const pads = shapes[c.shape] || [];
+      const pins = pads.map(p => {
+        let px = flip ? -p.x : p.x, py = p.y;
+        const rx = px * Math.cos(a) - py * Math.sin(a);
+        const ry = px * Math.sin(a) + py * Math.cos(a);
+        return {
+          name: p.name,
+          x: c.x + rx, y: c.y + ry,
+          net: netOf[ref + "|" + p.name] || null,
+        };
+      });
+      // some exports list nets for pins the shape doesn't draw — add them at part origin
+      for (const key of Object.keys(netOf)) {
+        const [r, pin] = key.split("|");
+        if (r === ref && !pins.some(p => p.name === pin))
+          pins.push({ name: pin, x: c.x, y: c.y, net: netOf[key] });
+      }
+      return { ref, value: c.device, package: c.shape || "", side: c.side, x: c.x, y: c.y, pins };
+    });
+
+    return { format: "GENCAD", name, outline, parts };
+  }
+
   /* ================= Boardview (repair .brd) ================= */
 
   // The classic binary variant XORs every byte; header 23 e2 63 28.
@@ -303,8 +388,10 @@ const Parsers = (() => {
         board = parseEagle(text, fileName);
       if (!board && (/\(kicad_pcb/.test(text.slice(0, 200)) || /\.kicad_pcb$/i.test(fileName)))
         board = parseKicad(text, fileName);
+      if (!board && (/GENCAD/i.test(text.slice(0, 500)) || /\.cad$/i.test(fileName)))
+        board = parseGencad(text, fileName);
       if (!board) board = parseBoardview(text, fileName);
-      if (!board) board = parseEagle(text, fileName) || parseKicad(text, fileName);
+      if (!board) board = parseEagle(text, fileName) || parseKicad(text, fileName) || parseGencad(text, fileName);
     }
 
     if (!board) {
@@ -322,7 +409,7 @@ const Parsers = (() => {
         looksBinary
           ? `"${fileName}" looks like a binary CAD file. Binary formats are proprietary — export to ` +
             `Eagle XML, KiCad, or an ASCII boardview (many repair tools like OpenBoardView can convert), then load it here.`
-          : `Could not recognize "${fileName}". Supported: Eagle .brd (XML), KiCad .kicad_pcb, ASCII boardview .brd/.bdv.`
+          : `Could not recognize "${fileName}". Supported: Eagle .brd (XML), KiCad .kicad_pcb, GENCAD .cad, ASCII boardview .brd/.bdv.`
       );
     }
     return board;
