@@ -93,6 +93,37 @@
   });
 
   /* ---------------- demo menu (Alienware Area-51M LA-G881P) ---------------- */
+  // examples fetched once are kept in memory, so re-opening them is instant
+  const exampleCache = new Map();
+
+  async function getExample(url, name) {
+    if (!exampleCache.has(url)) {
+      exampleCache.set(url, await fetchBuffer(url, name));
+    }
+    // hand out a copy: PDF.js transfers (detaches) the buffer it receives,
+    // which would otherwise destroy the cached original
+    return exampleCache.get(url).slice(0);
+  }
+
+  // quietly prefetch the heavy demo files after startup so picking them
+  // from the menu doesn't wait on a multi-MB download
+  function prefetchExamples() {
+    const targets = [
+      "examples/alienware-area51m-la-g881p.cad",
+      "examples/alienware-area51m-schematic.pdf",
+    ];
+    let chain = Promise.resolve();
+    for (const url of targets) {
+      chain = chain.then(() =>
+        exampleCache.has(url)
+          ? null
+          : fetch(url)
+              .then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
+              .then(buf => exampleCache.set(url, buf))
+      ).catch(() => {});   // offline / file:// — menu falls back to on-click fetch
+    }
+  }
+
   async function loadExample(url) {
     if (url === "synthetic") {
       showTab("board");
@@ -101,7 +132,7 @@
     }
     const name = decodeURIComponent(url.split("/").pop());
     try {
-      const buf = await fetchBuffer(url, name);
+      const buf = await getExample(url, name);
       await handleBuffer(name, buf);
     } catch (e) {
       hideLoading();
@@ -210,5 +241,17 @@
     // default demo: the small built-in phone board (loads instantly, works
     // offline); the real Alienware files stay available in the Demo menu
     BoardViewer.load(DemoBoard.build());
+  }
+
+  // start background prefetch once the page is idle
+  if (location.protocol !== "file:") {
+    setTimeout(prefetchExamples, 2500);
+  }
+
+  // app is initialized — fade out the startup splash
+  const splash = document.getElementById("splash");
+  if (splash) {
+    splash.classList.add("done");
+    setTimeout(() => splash.remove(), 500);
   }
 })();
